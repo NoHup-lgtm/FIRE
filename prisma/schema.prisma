@@ -22,6 +22,8 @@ model User {
   transactions  Transaction[]
   goals         Goal[]
   budgets       Budget[]
+  investments   Investment[]
+  fireConfig    FireConfig?
 }
 
 model Account {
@@ -119,4 +121,38 @@ model Budget {
   category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
   @@unique([categoryId, userId, month, year])
+}
+
+model Investment {
+  id          String   @id @default(cuid())
+  name        String
+  // pillar: "renda-fixa" | "renda-variavel" | "protecao" | "internacional"
+  pillar      String
+  // type: "tesouro" | "cdb" | "lci" | "lca" | "debenture" | "acao" | "fii" | "etf" | "bdr" | "cripto" | "ouro" | "dolar" | "outro"
+  type        String
+  amount      Float    // valor investido (custo)
+  currentValue Float   // valor atual de mercado
+  institution String?  // corretora / banco
+  notes       String?
+  userId      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Configuração FIRE do usuário
+model FireConfig {
+  id                 String  @id @default(cuid())
+  userId             String  @unique
+  monthlyExpenses    Float   // gasto mensal desejado na aposentadoria
+  withdrawalRate     Float   @default(4) // taxa de retirada segura em % (padrão 4%)
+  expectedReturn     Float   @default(8) // rentabilidade anual esperada em %
+  inflationRate      Float   @default(4) // inflação anual estimada em %
+  currentAge         Int?    // idade atual
+  targetAge          Int?    // idade alvo para se aposentar
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

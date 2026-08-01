@@ -10,6 +10,7 @@ const navItems = [
   { href: "/transactions", label: "Transações", icon: "repeat" },
   { href: "/goals", label: "Metas", icon: "target" },
   { href: "/budgets", label: "Orçamento", icon: "budget" },
+  { href: "/patrimonio", label: "Patrimônio", icon: "fire" },
   { href: "/reports", label: "Relatórios", icon: "bar-chart" },
   { href: "/categories", label: "Categorias", icon: "tag" },
   { href: "/settings", label: "Configurações", icon: "settings" },
@@ -44,6 +45,11 @@ const icons: Record<string, ReactElement> = {
   budget: (
     <svg className="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+    </svg>
+  ),
+  fire: (
+    <svg className="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" />
     </svg>
   ),
   settings: (
