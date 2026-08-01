@@ -13,15 +13,18 @@ interface Goal {
 
 const COLORS = ["#7c3aed", "#8b5cf6", "#ec4899", "#f97316", "#ef4444", "#eab308", "#22c55e", "#22d3a0", "#14b8a6", "#06b6d4", "#3b82f6"];
 
+const EMPTY_FORM = { name: "", targetAmount: "", deadline: "", color: "#7c3aed" };
+
 export default function GoalsPage() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [depositModal, setDepositModal] = useState<Goal | null>(null);
   const [depositAmount, setDepositAmount] = useState("");
   const { toast, showToast, hideToast } = useToast();
 
-  const [form, setForm] = useState({ name: "", targetAmount: "", deadline: "", color: "#7c3aed" });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   const fetchGoals = useCallback(async () => {
     setLoading(true);
@@ -34,17 +37,47 @@ export default function GoalsPage() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/goals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, targetAmount: parseFloat(form.targetAmount), deadline: form.deadline || null }),
-    });
-    if (res.ok) {
-      setIsOpen(false);
-      setForm({ name: "", targetAmount: "", deadline: "", color: "#7c3aed" });
-      fetchGoals();
-      showToast("Meta criada!", "success");
+    if (editingGoal) {
+      // Editar meta existente
+      const res = await fetch(`/api/goals/${editingGoal.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: form.name, targetAmount: parseFloat(form.targetAmount), deadline: form.deadline || null, color: form.color }),
+      });
+      if (res.ok) {
+        closeModal();
+        fetchGoals();
+        showToast("Meta atualizada!", "success");
+      }
+    } else {
+      const res = await fetch("/api/goals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, targetAmount: parseFloat(form.targetAmount), deadline: form.deadline || null }),
+      });
+      if (res.ok) {
+        closeModal();
+        fetchGoals();
+        showToast("Meta criada!", "success");
+      }
     }
+  }
+
+  function openEdit(goal: Goal) {
+    setEditingGoal(goal);
+    setForm({
+      name: goal.name,
+      targetAmount: String(goal.targetAmount),
+      deadline: goal.deadline ? goal.deadline.split("T")[0] : "",
+      color: goal.color,
+    });
+    setIsOpen(true);
+  }
+
+  function closeModal() {
+    setIsOpen(false);
+    setEditingGoal(null);
+    setForm(EMPTY_FORM);
   }
 
   async function handleDeposit(e: React.FormEvent) {
@@ -70,6 +103,19 @@ export default function GoalsPage() {
     await fetch(`/api/goals/${id}`, { method: "DELETE" });
     fetchGoals();
     showToast("Meta excluída", "success");
+  }
+
+  // Retorna string com dias restantes
+  function deadlineBadge(deadline: string | null | undefined): { text: string; color: string } | null {
+    if (!deadline) return null;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const d = new Date(deadline); d.setHours(0, 0, 0, 0);
+    const diff = Math.round((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (diff < 0) return { text: `${Math.abs(diff)}d atrasado`, color: "#f87171" };
+    if (diff === 0) return { text: "Vence hoje!", color: "#f97316" };
+    if (diff <= 7) return { text: `${diff}d restantes`, color: "#f97316" };
+    if (diff <= 30) return { text: `${diff}d restantes`, color: "#eab308" };
+    return { text: `${diff}d restantes`, color: "#22d3a0" };
   }
 
   const activeGoals = goals.filter((g) => !g.completed);
@@ -126,23 +172,39 @@ export default function GoalsPage() {
                     <div className="absolute -top-10 -right-10 w-28 h-28 rounded-full opacity-10 blur-2xl" style={{ background: goal.color }} />
 
                     <div className="flex items-start justify-between mb-4 relative">
-                      <div>
-                        <p className="font-bold text-white">{goal.name}</p>
-                        {goal.deadline && (
-                          <p className="text-xs mt-0.5" style={{ color: "#55556a" }}>Prazo: {formatDate(goal.deadline)}</p>
-                        )}
+                      <div className="flex-1 min-w-0">
+                        <p className="font-bold text-white truncate">{goal.name}</p>
+                        {goal.deadline && (() => {
+                          const badge = deadlineBadge(goal.deadline);
+                          return badge ? (
+                            <span className="text-xs font-semibold" style={{ color: badge.color }}>{badge.text}</span>
+                          ) : null;
+                        })()}
                       </div>
-                      <button
-                        onClick={() => handleDelete(goal.id)}
-                        className="text-xs transition-colors p-1"
-                        style={{ color: "#55556a" }}
-                        onMouseEnter={e => (e.currentTarget.style.color = "#f87171")}
-                        onMouseLeave={e => (e.currentTarget.style.color = "#55556a")}
-                      >
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
+                      <div className="flex items-center gap-1 ml-2 flex-shrink-0">
+                        <button
+                          onClick={() => openEdit(goal)}
+                          className="p-1 rounded-lg transition-colors"
+                          style={{ color: "#55556a" }}
+                          onMouseEnter={e => (e.currentTarget.style.color = "#a78bfa")}
+                          onMouseLeave={e => (e.currentTarget.style.color = "#55556a")}
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                        </button>
+                        <button
+                          onClick={() => handleDelete(goal.id)}
+                          className="p-1 rounded-lg transition-colors"
+                          style={{ color: "#55556a" }}
+                          onMouseEnter={e => (e.currentTarget.style.color = "#f87171")}
+                          onMouseLeave={e => (e.currentTarget.style.color = "#55556a")}
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="mb-4">
@@ -158,6 +220,13 @@ export default function GoalsPage() {
                       </div>
                       <p className="text-xs mt-1.5" style={{ color: "#55556a" }}>
                         Falta {formatCurrency(remaining)}
+                        {goal.deadline && (() => {
+                          const d = new Date(goal.deadline); d.setHours(0, 0, 0, 0);
+                          const today = new Date(); today.setHours(0, 0, 0, 0);
+                          const months = Math.max(1, Math.round((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24 * 30)));
+                          const monthly = remaining / months;
+                          return monthly > 0 ? <span className="ml-1 font-semibold" style={{ color: goal.color }}> · {formatCurrency(monthly)}/mês</span> : null;
+                        })()}
                       </p>
                     </div>
 
@@ -199,8 +268,8 @@ export default function GoalsPage() {
         </>
       )}
 
-      {/* Create Modal */}
-      <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Nova Meta de Economia">
+      {/* Create / Edit Modal */}
+      <Modal isOpen={isOpen} onClose={closeModal} title={editingGoal ? "Editar Meta" : "Nova Meta de Economia"}>
         <form onSubmit={handleCreate} className="space-y-4">
           <Input label="Nome da meta" placeholder="Ex: Reserva de emergência, Viagem..."
             value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
@@ -220,8 +289,8 @@ export default function GoalsPage() {
             </div>
           </div>
           <div className="flex gap-3 pt-1">
-            <Button type="button" variant="outline" className="flex-1" onClick={() => setIsOpen(false)}>Cancelar</Button>
-            <Button type="submit" className="flex-1">Criar meta</Button>
+            <Button type="button" variant="outline" className="flex-1" onClick={closeModal}>Cancelar</Button>
+            <Button type="submit" className="flex-1">{editingGoal ? "Salvar alterações" : "Criar meta"}</Button>
           </div>
         </form>
       </Modal>

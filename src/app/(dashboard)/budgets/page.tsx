@@ -58,6 +58,7 @@ export default function BudgetsPage() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
 
+  const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
   const [form, setForm] = useState({ categoryId: "", amount: "" });
 
   const fetchBudgets = useCallback(async () => {
@@ -73,21 +74,56 @@ export default function BudgetsPage() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/budgets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        categoryId: form.categoryId,
-        amount: parseFloat(form.amount),
-        month, year,
-      }),
-    });
-    if (res.ok) {
-      setIsOpen(false);
-      setForm({ categoryId: "", amount: "" });
-      fetchBudgets();
-      showToast("Orçamento salvo!", "success");
-    } else showToast("Erro ao salvar", "error");
+    if (editingBudget) {
+      const res = await fetch(`/api/budgets/${editingBudget.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: parseFloat(form.amount) }),
+      });
+      if (res.ok) { closeModal(); fetchBudgets(); showToast("Orçamento atualizado!", "success"); }
+      else showToast("Erro ao atualizar", "error");
+    } else {
+      const res = await fetch("/api/budgets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId: form.categoryId, amount: parseFloat(form.amount), month, year }),
+      });
+      if (res.ok) { closeModal(); fetchBudgets(); showToast("Orçamento salvo!", "success"); }
+      else showToast("Erro ao salvar", "error");
+    }
+  }
+
+  function openEdit(budget: Budget) {
+    setEditingBudget(budget);
+    setForm({ categoryId: budget.category.id, amount: String(budget.amount) });
+    setIsOpen(true);
+  }
+
+  function closeModal() {
+    setIsOpen(false);
+    setEditingBudget(null);
+    setForm({ categoryId: "", amount: "" });
+  }
+
+  async function copyFromPrevMonth() {
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const prevYear = month === 1 ? year - 1 : year;
+    const res = await fetch(`/api/budgets?month=${prevMonth}&year=${prevYear}`);
+    const data = await res.json();
+    const prevBudgets: Budget[] = data.budgets || [];
+    if (prevBudgets.length === 0) { showToast("Sem orçamentos no mês anterior", "error"); return; }
+    let count = 0;
+    for (const b of prevBudgets) {
+      if (budgetedIds.has(b.category.id)) continue;
+      const r = await fetch("/api/budgets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId: b.category.id, amount: b.amount, month, year }),
+      });
+      if (r.ok) count++;
+    }
+    fetchBudgets();
+    showToast(`${count} orçamento${count !== 1 ? "s" : ""} copiado${count !== 1 ? "s" : ""}!`, "success");
   }
 
   async function handleDelete(id: string) {
@@ -121,7 +157,13 @@ export default function BudgetsPage() {
           <select value={year} onChange={(e) => setYear(parseInt(e.target.value))} className="input-dark text-xs rounded-lg px-2.5 py-1.5">
             {[2023, 2024, 2025, 2026].map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-          <Button onClick={() => setIsOpen(true)} disabled={availableCategories.length === 0}>
+          <Button variant="ghost" onClick={copyFromPrevMonth} disabled={availableCategories.length === 0}>
+            <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+            </svg>
+            Copiar anterior
+          </Button>
+          <Button onClick={() => { setEditingBudget(null); setForm({ categoryId: "", amount: "" }); setIsOpen(true); }} disabled={availableCategories.length === 0}>
             <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
             </svg>
@@ -196,17 +238,30 @@ export default function BudgetsPage() {
                   </div>
                 </div>
                 <BudgetBar spent={budget.spent} amount={budget.amount} color={budget.category.color} />
-                <button
-                  onClick={() => handleDelete(budget.id)}
-                  className="absolute bottom-4 right-4 text-xs transition-colors"
-                  style={{ color: "#55556a" }}
-                  onMouseEnter={e => (e.currentTarget.style.color = "#f87171")}
-                  onMouseLeave={e => (e.currentTarget.style.color = "#55556a")}
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </button>
+                <div className="absolute bottom-3 right-3 flex gap-1">
+                  <button
+                    onClick={() => openEdit(budget)}
+                    className="w-7 h-7 flex items-center justify-center rounded-lg transition-colors"
+                    style={{ color: "#55556a" }}
+                    onMouseEnter={e => (e.currentTarget.style.color = "#a78bfa")}
+                    onMouseLeave={e => (e.currentTarget.style.color = "#55556a")}
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                  </button>
+                  <button
+                    onClick={() => handleDelete(budget.id)}
+                    className="w-7 h-7 flex items-center justify-center rounded-lg transition-colors"
+                    style={{ color: "#55556a" }}
+                    onMouseEnter={e => (e.currentTarget.style.color = "#f87171")}
+                    onMouseLeave={e => (e.currentTarget.style.color = "#55556a")}
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -214,19 +269,21 @@ export default function BudgetsPage() {
       )}
 
       {/* Modal */}
-      <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Novo Orçamento">
+      <Modal isOpen={isOpen} onClose={closeModal} title={editingBudget ? `Editar — ${editingBudget.category.name}` : "Novo Orçamento"}>
         <form onSubmit={handleCreate} className="space-y-4">
-          <Select
-            label="Categoria de despesa"
-            value={form.categoryId}
-            onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-            required
-          >
-            <option value="">Selecione uma categoria...</option>
-            {availableCategories.map((cat) => (
-              <option key={cat.id} value={cat.id}>{cat.name}</option>
-            ))}
-          </Select>
+          {!editingBudget && (
+            <Select
+              label="Categoria de despesa"
+              value={form.categoryId}
+              onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+              required
+            >
+              <option value="">Selecione uma categoria...</option>
+              {availableCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              ))}
+            </Select>
+          )}
           <Input
             label={`Limite para ${getMonthName(month)} ${year} (R$)`}
             type="number" step="0.01" min="1" placeholder="Ex: 800,00"
@@ -235,9 +292,9 @@ export default function BudgetsPage() {
             required
           />
           <div className="flex gap-3 pt-1">
-            <Button type="button" variant="outline" className="flex-1" onClick={() => setIsOpen(false)}>Cancelar</Button>
+            <Button type="button" variant="outline" className="flex-1" onClick={closeModal}>Cancelar</Button>
             <Button type="submit" className="flex-1" style={{ background: "linear-gradient(135deg, #eab308, #f97316)" }}>
-              Salvar orçamento
+              {editingBudget ? "Atualizar" : "Salvar orçamento"}
             </Button>
           </div>
         </form>

@@ -13,7 +13,11 @@ export async function GET(request: Request) {
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 0, 23, 59, 59);
 
-  const [transactions, goals, budgets] = await Promise.all([
+  const prevMonthDate = new Date(year, month - 2, 1);
+  const prevStart = new Date(prevMonthDate.getFullYear(), prevMonthDate.getMonth(), 1);
+  const prevEnd = new Date(prevMonthDate.getFullYear(), prevMonthDate.getMonth() + 1, 0, 23, 59, 59);
+
+  const [transactions, goals, budgets, prevTransactions] = await Promise.all([
     prisma.transaction.findMany({
       where: { userId: session.user.id, date: { gte: start, lte: end } },
       include: { category: true },
@@ -22,6 +26,10 @@ export async function GET(request: Request) {
     prisma.budget.findMany({
       where: { userId: session.user.id, month, year },
       include: { category: true },
+    }),
+    prisma.transaction.findMany({
+      where: { userId: session.user.id, date: { gte: prevStart, lte: prevEnd } },
+      select: { type: true, amount: true },
     }),
   ]);
 
@@ -45,16 +53,19 @@ export async function GET(request: Request) {
     expenseByCategory[key].amount += t.amount;
   }
 
-  // Last 6 months trend
+  // Last 6 months trend — uma única query em vez de 6
+  const trendStart = new Date(year, month - 7, 1);
+  const trendEnd = new Date(year, month, 0, 23, 59, 59);
+  const allTrendTx = await prisma.transaction.findMany({
+    where: { userId: session.user.id, date: { gte: trendStart, lte: trendEnd } },
+    select: { type: true, amount: true, date: true },
+  });
   const trendData = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(year, month - 1 - i, 1);
-    const s = new Date(d.getFullYear(), d.getMonth(), 1);
-    const e = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
-    const txs = await prisma.transaction.findMany({
-      where: { userId: session.user.id, date: { gte: s, lte: e } },
-      select: { type: true, amount: true },
-    });
+    const mStart = new Date(d.getFullYear(), d.getMonth(), 1);
+    const mEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
+    const txs = allTrendTx.filter((t) => t.date >= mStart && t.date <= mEnd);
     trendData.push({
       month: d.toLocaleString("pt-BR", { month: "short" }),
       income: txs.filter((t) => t.type === "income").reduce((s: number, t) => s + t.amount, 0),
@@ -114,5 +125,8 @@ export async function GET(request: Request) {
     score,
     scoreLabel,
     scoreColor,
+    scoreBreakdown: { economy: scoreEconomy, budget: scoreBudget, goals: scoreGoals, activity: scoreActivity },
+    prevIncome: prevTransactions.filter((t) => t.type === "income").reduce((s: number, t) => s + t.amount, 0),
+    prevExpense: prevTransactions.filter((t) => t.type === "expense").reduce((s: number, t) => s + t.amount, 0),
   });
 }

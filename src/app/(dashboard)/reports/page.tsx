@@ -10,6 +10,7 @@ interface ReportsData {
   totalIncome: number; totalExpense: number; balance: number;
   expenseByCategory: { name: string; amount: number; color: string }[];
   trendData: { month: string; income: number; expense: number }[];
+  prevIncome: number; prevExpense: number;
 }
 
 function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: string }) {
@@ -66,18 +67,30 @@ export default function ReportsPage() {
       </div>
 
       {/* Summary */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: "Total Receitas", value: data.totalIncome, color: "#22d3a0", border: "rgba(34,211,160,0.2)" },
-          { label: "Total Despesas", value: data.totalExpense, color: "#f87171", border: "rgba(248,113,113,0.2)" },
-          { label: "Saldo Líquido", value: data.balance, color: data.balance >= 0 ? "#a78bfa" : "#f87171", border: "rgba(167,139,250,0.2)" },
-        ].map((item) => (
-          <div key={item.label} className="glass rounded-2xl p-5" style={{ borderColor: item.border }}>
-            <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: "#8888aa" }}>{item.label}</p>
-            <p className="text-2xl font-black" style={{ color: item.color }}>{formatCurrency(item.value)}</p>
+      {(() => {
+        const incomeVar = data.prevIncome > 0 ? ((data.totalIncome - data.prevIncome) / data.prevIncome) * 100 : null;
+        const expenseVar = data.prevExpense > 0 ? ((data.totalExpense - data.prevExpense) / data.prevExpense) * 100 : null;
+        const items = [
+          { label: "Total Receitas", value: data.totalIncome, color: "#22d3a0", border: "rgba(34,211,160,0.2)", variation: incomeVar, varGood: (v: number) => v >= 0 },
+          { label: "Total Despesas", value: data.totalExpense, color: "#f87171", border: "rgba(248,113,113,0.2)", variation: expenseVar, varGood: (v: number) => v <= 0 },
+          { label: "Saldo Líquido", value: data.balance, color: data.balance >= 0 ? "#a78bfa" : "#f87171", border: "rgba(167,139,250,0.2)", variation: null, varGood: null },
+        ];
+        return (
+          <div className="grid grid-cols-3 gap-4">
+            {items.map((item) => (
+              <div key={item.label} className="glass rounded-2xl p-5" style={{ borderColor: item.border }}>
+                <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: "#8888aa" }}>{item.label}</p>
+                <p className="text-2xl font-black" style={{ color: item.color }}>{formatCurrency(item.value)}</p>
+                {item.variation !== null && item.varGood !== null && (
+                  <p className="text-xs mt-1 font-semibold" style={{ color: item.varGood(item.variation) ? "#22d3a0" : "#f87171" }}>
+                    {item.variation >= 0 ? "+" : ""}{item.variation.toFixed(1)}% vs mês anterior
+                  </p>
+                )}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        );
+      })()}
 
       {/* Bar Chart */}
       <div className="glass rounded-2xl p-5">

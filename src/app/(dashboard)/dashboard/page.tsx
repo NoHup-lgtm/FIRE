@@ -20,6 +20,7 @@ interface DashboardData {
   score: number;
   scoreLabel: string;
   scoreColor: string;
+  scoreBreakdown: { economy: number; budget: number; goals: number; activity: number };
 }
 
 const STAT_CARDS = [
@@ -194,14 +195,16 @@ export default function DashboardPage() {
           {/* Score breakdown */}
           <div className="flex items-center gap-6 text-right">
             {[
-              { label: "Economia", max: 40, value: Math.max(0, Math.min(40, Math.round(((data.totalIncome > 0 ? (data.totalIncome - data.totalExpense) / data.totalIncome : 0)) * 40))) },
-              { label: "Orçamento", max: 30, value: null },
-              { label: "Metas", max: 20, value: null },
-              { label: "Atividade", max: 10, value: null },
+              { label: "Economia", max: 40, value: data.scoreBreakdown.economy },
+              { label: "Orçamento", max: 30, value: data.scoreBreakdown.budget },
+              { label: "Metas", max: 20, value: data.scoreBreakdown.goals },
+              { label: "Atividade", max: 10, value: data.scoreBreakdown.activity },
             ].map((item) => (
               <div key={item.label}>
                 <p className="text-xs font-semibold" style={{ color: "#8888aa" }}>{item.label}</p>
-                <p className="text-base font-black text-white">/{item.max}</p>
+                <p className="text-base font-black" style={{ color: data.scoreColor }}>
+                  {item.value}<span className="text-xs font-medium" style={{ color: "#55556a" }}>/{item.max}</span>
+                </p>
               </div>
             ))}
           </div>
