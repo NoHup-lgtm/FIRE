@@ -165,8 +165,18 @@ export default function PatrimonioPage() {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
-    const res = await fetch("/api/patrimonio");
-    setData(await res.json());
+    try {
+      const res = await fetch("/api/patrimonio");
+      if (res.ok) {
+        setData(await res.json());
+      } else {
+        console.error("[patrimonio] API error", res.status, await res.text());
+        setData(null);
+      }
+    } catch (e) {
+      console.error("[patrimonio] fetch error", e);
+      setData(null);
+    }
     setLoading(false);
   }, []);
 
@@ -238,7 +248,11 @@ export default function PatrimonioPage() {
     );
   }
 
-  if (!data) return null;
+  if (!data || !data.investments) return (
+    <div className="flex items-center justify-center h-64">
+      <p className="text-sm" style={{ color: "#f87171" }}>Erro ao carregar dados. Verifique o console.</p>
+    </div>
+  );
 
   const { investments, totalInvested, totalCurrentValue, totalReturn, byPillar, fireNumber, fireProgress, yearsToFire, monthlyToFire, fireConfig } = data;
   const pieData = byPillar.filter((p) => p.total > 0).map((p) => ({ name: PILLAR_CONFIG[p.pillar].label, value: p.total, color: PILLAR_CONFIG[p.pillar].color }));
