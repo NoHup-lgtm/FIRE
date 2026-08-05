@@ -17,17 +17,22 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
 
-    const result = await signIn("credentials", {
-      email: form.email,
-      password: form.password,
-      redirect: false,
-    });
+    try {
+      const result = await signIn("credentials", {
+        email: form.email,
+        password: form.password,
+        redirect: false,
+      });
 
-    if (result?.error) {
-      setError("Email ou senha inválidos");
-    } else {
-      router.push("/dashboard");
-      router.refresh();
+      // result pode ser undefined em algumas versões do NextAuth v5
+      if (!result || result.error || !result.ok) {
+        setError("Email ou senha inválidos");
+      } else {
+        // Força navegação hard para garantir que o cookie de sessão seja lido
+        window.location.href = "/dashboard";
+      }
+    } catch {
+      setError("Erro ao conectar. Tente novamente.");
     }
     setLoading(false);
   }
