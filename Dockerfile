@@ -54,6 +54,5 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
-# migrate deploy usa o node_modules raiz (que tem prisma CLI + tsx)
-# node server.js usa o standalone
+# migrate deploy lê DATABASE_URL do prisma.config.ts (injetado pelo Railway)
 CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node server.js"]
