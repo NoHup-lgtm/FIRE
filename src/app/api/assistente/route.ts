@@ -3,7 +3,13 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import OpenAI from "openai";
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+// Força rota dinâmica — nunca pré-renderizada no build
+export const dynamic = "force-dynamic";
+
+// Instanciado lazy — evita erro no build quando OPENAI_API_KEY não existe ainda
+function getOpenAI() {
+  return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+}
 
 const SYSTEM_PROMPT = `Você é o **FinBot**, assistente financeiro especialista do MeuFin — um SaaS de controle financeiro pessoal focado no mercado brasileiro.
 
@@ -84,7 +90,7 @@ ${goals.length > 0 ? `- Metas financeiras: ${goals.map((g) => `${g.name} (R$${g.
 
     const systemWithContext = SYSTEM_PROMPT + "\n\n" + userContext;
 
-    const completion = await openai.chat.completions.create({
+    const completion = await getOpenAI().chat.completions.create({
       model: "gpt-4o-mini",
       messages: [
         { role: "system", content: systemWithContext },
