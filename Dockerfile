@@ -24,35 +24,41 @@ ENV DATABASE_URL=${DATABASE_URL}
 RUN npm run build
 
 # ── runner ────────────────────────────────────────────────────────────────────
-FROM base AS runner
+FROM node:22-alpine AS runner
 RUN apk add --no-cache openssl
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 nextjs
 
-# Copia node_modules COMPLETO (precisa do prisma CLI e tsx para migrate deploy)
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
+# 1. Standalone output (contém server.js + node_modules mínimo)
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+
+# 2. Static assets (necessário ficar em .next/static ao lado do server.js)
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+
+# 3. public/ ao lado do server.js
+RUN mkdir -p ./public
+
+# 4. Prisma — arquivos necessários para migrate deploy em runtime
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 
-# Copia output standalone por cima (server.js + node_modules mínimo interno)
-# O standalone tem seu próprio node_modules — o prisma CLI fica no root node_modules
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# 5. node_modules completo sobreposto ao mínimo do standalone
+#    (necessário para prisma CLI + tsx rodarem o migrate)
+COPY --from=builder /app/node_modules ./node_modules
 
-# public/ precisa existir ao lado do server.js
-RUN mkdir -p ./public && chown nextjs:nodejs ./public
+# 6. Script de start com logging
+COPY --from=builder /app/start.sh ./start.sh
+RUN chmod +x ./start.sh && chown nextjs:nodejs ./start.sh
 
 USER nextjs
 
 EXPOSE 3000
-ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
 
-# migrate deploy lê DATABASE_URL do prisma.config.ts (injetado pelo Railway)
-CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node server.js"]
+CMD ["./start.sh"]
