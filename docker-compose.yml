@@ -1,0 +1,47 @@
+# docker-compose para desenvolvimento local com Podman
+# Uso: podman-compose up -d
+#
+# Requisito: podman-compose instalado
+#   pip install podman-compose
+#   ou: brew install podman-compose
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: meufin-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: meufin
+      POSTGRES_PASSWORD: meufin_dev_pass
+      POSTGRES_DB: meufin
+    ports:
+      - "5432:5432"
+    volumes:
+      - meufin_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meufin"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: meufin-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://meufin:meufin_dev_pass@postgres:5432/meufin
+      AUTH_SECRET: dev-secret-mude-em-producao-32chars!!
+      NEXTAUTH_SECRET: dev-secret-mude-em-producao-32chars!!
+      NEXTAUTH_URL: http://localhost:3000
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  meufin_postgres_data:
